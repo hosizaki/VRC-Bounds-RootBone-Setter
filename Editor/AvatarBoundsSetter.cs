@@ -4,205 +4,233 @@ using UnityEngine;
 
 public class AvatarBoundsSetter : EditorWindow
 {
-    private struct SizePreset
-    {
-        public string label;
-        public Vector3 size;
+    private Vector3 boundsCenter = Vector3.zero;
+    private Vector3 boundsSize = new Vector3(1.5f, 1.5f, 1.5f);
 
-        public SizePreset(string label, Vector3 size)
-        {
-            this.label = label;
-            this.size = size;
-        }
-    }
+    private bool applyBounds = true;
+    private bool keepCurrentRootBone = true;
+    private Transform customRootBone;
 
-    private readonly SizePreset[] sizePresets = new[]
+    private Vector2 scrollPos;
+
+    private static readonly (string label, Vector3 size)[] SizePresets =
     {
-        new SizePreset("小 (0.05)", new Vector3(0.05f, 0.05f, 0.05f)),
-        new SizePreset("中 (0.5)", new Vector3(0.5f, 0.5f, 0.5f)),
-        new SizePreset("大 (1.5)", new Vector3(1.5f, 1.5f, 1.5f))
+        ("Small (0.5m)", new Vector3(0.5f, 0.5f, 0.5f)),
+        ("Medium (1.5m)", new Vector3(1.5f, 1.5f, 1.5f)),
+        ("Large (2.5m)", new Vector3(2.5f, 2.5f, 2.5f)),
+        ("Wide (3.0m)", new Vector3(3.0f, 3.0f, 3.0f)),
     };
 
-    private readonly string[] firstBoneCandidates = new[]
-    {
-        "Armature",
-        "Root",
-        "root",
-        "Hips"
-    };
-
-    private readonly Vector3 boxCenter = Vector3.zero;
-
-    private bool updateBounds = true;
-    private Vector3 boxSize = new Vector3(0.05f, 0.05f, 0.05f);
-
-    private bool updateRootBone = true;
-    private bool autoDetectFirstBone = true;
-    private Transform manualRootBone;
-
-    [MenuItem("Tools/Avatar Bounds & RootBone Setter")]
+    [MenuItem("Hosizaki_Tools/Avatar Bounds & RootBone Setter")]
     public static void ShowWindow()
     {
-        GetWindow<AvatarBoundsSetter>("Bounds & RootBone");
+        var window = GetWindow<AvatarBoundsSetter>("Bounds & RootBone Setter");
+        window.minSize = new Vector2(340, 380);
     }
 
     private void OnGUI()
     {
-        GUILayout.Label("Bounds & RootBone 一括設定ツール", EditorStyles.boldLabel);
-        EditorGUILayout.Space();
+        scrollPos = EditorGUILayout.BeginScrollView(scrollPos);
 
-        updateBounds = EditorGUILayout.ToggleLeft("Bounds を変更する", updateBounds, EditorStyles.boldLabel);
-        using (new EditorGUI.DisabledScope(!updateBounds))
+        EditorGUILayout.LabelField("Avatar Bounds & RootBone Setter", EditorStyles.boldLabel);
+        EditorGUILayout.Space(6);
+
+        DrawSelectionSummary();
+        EditorGUILayout.Space(8);
+
+        DrawBoundsSection();
+        EditorGUILayout.Space(8);
+
+        DrawRootBoneSection();
+        EditorGUILayout.Space(12);
+
+        DrawApplyButton();
+
+        EditorGUILayout.EndScrollView();
+    }
+
+    private void OnSelectionChange()
+    {
+        Repaint();
+    }
+
+    private void DrawSelectionSummary()
+    {
+        List<SkinnedMeshRenderer> renderers = GetSelectedSkinnedMeshRenderers();
+
+        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+        EditorGUILayout.LabelField("Target SkinnedMeshRenderers", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField($"Selected Count: {renderers.Count}");
+
+        if (renderers.Count == 0)
         {
-            EditorGUILayout.LabelField("Center", "(0, 0, 0) 固定");
-
-            EditorGUILayout.LabelField("Size プリセット（クリックで切り替え）");
-            EditorGUILayout.BeginHorizontal();
-            foreach (var preset in sizePresets)
+            EditorGUILayout.HelpBox(
+                "Hierarchy または Project で SkinnedMeshRenderer を持つオブジェクトを選択してください。",
+                MessageType.Info
+            );
+        }
+        else
+        {
+            int previewLimit = Mathf.Min(renderers.Count, 5);
+            for (int i = 0; i < previewLimit; i++)
             {
-                if (GUILayout.Button(preset.label, GUILayout.Height(24)))
+                EditorGUILayout.LabelField($"  • {renderers[i].name}", EditorStyles.miniLabel);
+            }
+            if (renderers.Count > previewLimit)
+            {
+                EditorGUILayout.LabelField($"  ... 他 {renderers.Count - previewLimit} 件", EditorStyles.miniLabel);
+            }
+        }
+
+        EditorGUILayout.EndVertical();
+    }
+
+    private void DrawBoundsSection()
+    {
+        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+        applyBounds = EditorGUILayout.ToggleLeft("Apply Local Bounds", applyBounds, EditorStyles.boldLabel);
+
+        using (new EditorGUI.DisabledScope(!applyBounds))
+        {
+            EditorGUILayout.Space(4);
+
+            EditorGUILayout.BeginHorizontal();
+            boundsCenter = EditorGUILayout.Vector3Field("Center", boundsCenter);
+            if (GUILayout.Button("Reset (0)", GUILayout.Width(72)))
+            {
+                boundsCenter = Vector3.zero;
+                GUI.FocusControl(null);
+            }
+            EditorGUILayout.EndHorizontal();
+
+            boundsSize = EditorGUILayout.Vector3Field("Extents / Size", boundsSize);
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField("Size Presets", EditorStyles.miniBoldLabel);
+
+            EditorGUILayout.BeginHorizontal();
+            for (int i = 0; i < 2; i++)
+            {
+                if (GUILayout.Button(SizePresets[i].label))
                 {
-                    boxSize = preset.size;
+                    boundsSize = SizePresets[i].size;
+                    GUI.FocusControl(null);
                 }
             }
             EditorGUILayout.EndHorizontal();
 
+            EditorGUILayout.BeginHorizontal();
+            for (int i = 2; i < SizePresets.Length; i++)
+            {
+                if (GUILayout.Button(SizePresets[i].label))
+                {
+                    boundsSize = SizePresets[i].size;
+                    GUI.FocusControl(null);
+                }
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        EditorGUILayout.EndVertical();
+    }
+
+    private void DrawRootBoneSection()
+    {
+        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+        EditorGUILayout.LabelField("RootBone Settings", EditorStyles.boldLabel);
+        EditorGUILayout.Space(4);
+
+        keepCurrentRootBone = EditorGUILayout.ToggleLeft(
+            "Keep Existing RootBone (変更しない)",
+            keepCurrentRootBone
+        );
+
+        using (new EditorGUI.DisabledScope(keepCurrentRootBone))
+        {
             EditorGUILayout.Space(4);
-            boxSize = EditorGUILayout.Vector3Field("Size", boxSize);
-        }
+            customRootBone = (Transform)EditorGUILayout.ObjectField(
+                "Target RootBone",
+                customRootBone,
+                typeof(Transform),
+                true
+            );
 
-        EditorGUILayout.Space();
-
-        updateRootBone = EditorGUILayout.ToggleLeft("RootBone を変更する", updateRootBone, EditorStyles.boldLabel);
-        using (new EditorGUI.DisabledScope(!updateRootBone))
-        {
-            autoDetectFirstBone = EditorGUILayout.Toggle("先頭ボーンを自動検知 (Armature/Root等)", autoDetectFirstBone);
-
-            if (!autoDetectFirstBone)
+            if (!keepCurrentRootBone && customRootBone == null)
             {
-                manualRootBone = (Transform)EditorGUILayout.ObjectField("手動指定 RootBone", manualRootBone, typeof(Transform), true);
+                EditorGUILayout.HelpBox(
+                    "変更を有効にする場合は、当てはめたい Bone (Transform) をドラッグ＆ドロップしてください。",
+                    MessageType.Warning
+                );
             }
         }
 
-        EditorGUILayout.Space();
+        EditorGUILayout.EndVertical();
+    }
 
-        if (GUILayout.Button("選択中オブジェクトに一括適用", GUILayout.Height(34)))
+    private void DrawApplyButton()
+    {
+        List<SkinnedMeshRenderer> renderers = GetSelectedSkinnedMeshRenderers();
+        bool canApplyRootBone = keepCurrentRootBone || customRootBone != null;
+        bool hasAnyAction = applyBounds || !keepCurrentRootBone;
+        bool isReady = renderers.Count > 0 && canApplyRootBone && hasAnyAction;
+
+        using (new EditorGUI.DisabledScope(!isReady))
         {
-            ApplyToSelected();
+            if (GUILayout.Button("Apply to Selected", GUILayout.Height(34)))
+            {
+                ApplyToRenderers(renderers);
+            }
         }
     }
 
-    private void ApplyToSelected()
+    private List<SkinnedMeshRenderer> GetSelectedSkinnedMeshRenderers()
     {
-        if (Selection.gameObjects == null || Selection.gameObjects.Length == 0)
+        var result = new List<SkinnedMeshRenderer>();
+        var seen = new HashSet<SkinnedMeshRenderer>();
+
+        foreach (GameObject obj in Selection.gameObjects)
         {
-            EditorUtility.DisplayDialog("通知", "ヒエラルキーで対象オブジェクトを選択してください。", "OK");
-            return;
-        }
+            if (obj == null) continue;
 
-        Bounds targetBounds = new Bounds(boxCenter, boxSize);
-        int smrCount = 0;
-
-        foreach (GameObject root in Selection.gameObjects)
-        {
-            if (root == null) continue;
-
-            SkinnedMeshRenderer[] renderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            Transform autoRootBone = autoDetectFirstBone ? FindFirstBone(root.transform, renderers) : null;
-
-            foreach (SkinnedMeshRenderer smr in renderers)
+            SkinnedMeshRenderer[] found = obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (SkinnedMeshRenderer smr in found)
             {
-                if (smr == null) continue;
-
-                Transform resolvedRootBone = autoDetectFirstBone ? autoRootBone : manualRootBone;
-
-                Undo.RecordObject(smr, "Set Bounds and RootBone");
-
-                if (updateBounds)
+                if (smr != null && seen.Add(smr))
                 {
-                    smr.localBounds = targetBounds;
-                }
-
-                if (updateRootBone && resolvedRootBone != null)
-                {
-                    smr.rootBone = resolvedRootBone;
-                }
-
-                EditorUtility.SetDirty(smr);
-                smrCount++;
-            }
-        }
-
-        Debug.Log($"[Bounds & RootBone Setter] {smrCount} 個の SkinnedMeshRenderer を更新しました（Center: {boxCenter}, Size: {boxSize}）。");
-    }
-
-    private Transform FindFirstBone(Transform rootTransform, SkinnedMeshRenderer[] renderers)
-    {
-        foreach (string candidate in firstBoneCandidates)
-        {
-            Transform found = FindChildByName(rootTransform, candidate);
-            if (found != null)
-            {
-                return found;
-            }
-        }
-
-        Transform shallowestBone = null;
-        int minDepth = int.MaxValue;
-        HashSet<Transform> visited = new HashSet<Transform>();
-
-        foreach (var smr in renderers)
-        {
-            if (smr == null || smr.bones == null) continue;
-            foreach (var bone in smr.bones)
-            {
-                if (bone == null || !visited.Add(bone)) continue;
-                int depth = GetDepth(rootTransform, bone);
-                if (depth >= 0 && depth < minDepth)
-                {
-                    minDepth = depth;
-                    shallowestBone = bone;
+                    result.Add(smr);
                 }
             }
         }
 
-        if (shallowestBone != null)
-        {
-            return shallowestBone;
-        }
-
-        foreach (Transform child in rootTransform.GetComponentsInChildren<Transform>(true))
-        {
-            if (child != rootTransform)
-            {
-                return child;
-            }
-        }
-
-        return null;
+        return result;
     }
 
-    private static Transform FindChildByName(Transform parent, string targetName)
+    private void ApplyToRenderers(List<SkinnedMeshRenderer> renderers)
     {
-        foreach (Transform child in parent.GetComponentsInChildren<Transform>(true))
-        {
-            if (child.name == targetName)
-            {
-                return child;
-            }
-        }
-        return null;
-    }
+        if (renderers.Count == 0) return;
 
-    private static int GetDepth(Transform root, Transform target)
-    {
-        int depth = 0;
-        Transform current = target;
-        while (current != null && current != root)
+        Undo.RecordObjects(renderers.ToArray(), "Apply Avatar Bounds & RootBone");
+
+        int updatedCount = 0;
+
+        foreach (SkinnedMeshRenderer smr in renderers)
         {
-            depth++;
-            current = current.parent;
+            if (smr == null) continue;
+
+            if (applyBounds)
+            {
+                smr.localBounds = new Bounds(boundsCenter, boundsSize);
+            }
+
+            if (!keepCurrentRootBone && customRootBone != null)
+            {
+                smr.rootBone = customRootBone;
+            }
+
+            EditorUtility.SetDirty(smr);
+            updatedCount++;
         }
-        return current == root ? depth : -1;
+
+        Debug.Log($"[AvatarBoundsSetter] {updatedCount} 件の SkinnedMeshRenderer に設定を適用しました。");
     }
 }
