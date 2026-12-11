@@ -1,7 +1,7 @@
 {
   "name": "jp.hosizaki.vrc-bounds-rootbone-setter",
   "displayName": "VRC Bounds & RootBone Setter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "VRChatでのObjectのBounds（Center=(0,0,0)固定・Size切替）とRootBoneを一括設定できるツールです。",
   "author": {
     "name": "hosizaki"
