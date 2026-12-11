@@ -20,6 +20,45 @@
             "com.vrchat.avatars": ">=3.5.0"
           },
           "url": "https://github.com/hosizaki/VRC-Bounds-RootBone-Setter/releases/download/v0.1.0/VRC-Bounds-RootBone-Setter-v0.1.0.zip"
+        },
+        "0.2.0": {
+          "name": "jp.hosizaki.vrc-bounds-rootbone-setter",
+          "displayName": "VRC Bounds & RootBone Setter",
+          "version": "0.2.0",
+          "description": "VRChatでのObjectのBoundsとRootBoneを一括設定できるツールです。Bounds Centerの自由入力・手動RootBone指定・Hosizaki_Toolsメニュー配置に対応しました。",
+          "author": {
+            "name": "hosizaki"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.5.0"
+          },
+          "url": "ここに0.2.0のZIPダウンロードURLを貼り付け"
+        }
+      }
+    }
+  }
+}{
+  "name": "VRC Bounds & RootBone Setter Repository",
+  "id": "jp.hosizaki.vrc-bounds-rootbone-setter.repo",
+  "url": "https://hosizaki.github.io/VRC-Bounds-RootBone-Setter/vpm.json",
+  "author": {
+    "name": "hosizaki"
+  },
+  "packages": {
+    "jp.hosizaki.vrc-bounds-rootbone-setter": {
+      "versions": {
+        "0.1.0": {
+          "name": "jp.hosizaki.vrc-bounds-rootbone-setter",
+          "displayName": "VRC Bounds & RootBone Setter",
+          "version": "0.1.0",
+          "description": "VRChatでのObjectのBoundsとRootBoneを一括設定できるツールです。",
+          "author": {
+            "name": "hosizaki"
+          },
+          "vpmDependencies": {
+            "com.vrchat.avatars": ">=3.5.0"
+          },
+          "url": "https://github.com/hosizaki/VRC-Bounds-RootBone-Setter/releases/download/v0.1.0/VRC-Bounds-RootBone-Setter-v0.1.0.zip"
         }
       }
     }
